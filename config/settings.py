@@ -60,6 +60,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "redhero.presentation.context_processors.user_role",
             ],
         },
     },
@@ -83,6 +84,13 @@ DATABASES = {
 # Własny model użytkownika z logowaniem po e-mailu.
 # MUSI istnieć przed pierwszą migracją, późniejsza zmiana jest bardzo kosztowna.
 AUTH_USER_MODEL = "redhero.User"
+
+# Logowanie e-mailem bez względu na wielkość liter (Anna@x.pl == anna@x.pl)
+AUTHENTICATION_BACKENDS = ["redhero.services.auth.EmailBackend"]
+
+# Niezalogowany użytkownik wchodzący na stronę dawcy trafia na logowanie
+LOGIN_URL = "login"
+LOGIN_REDIRECT_URL = "dashboard"
 
 # Argon2 jako główny algorytm hashowania haseł, PBKDF2 jako fallback
 PASSWORD_HASHERS = [
