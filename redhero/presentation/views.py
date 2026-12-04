@@ -1,14 +1,33 @@
+from functools import wraps
+
 from django.contrib import messages
 from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView
+from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
 from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from redhero.services import donations
+from redhero.services import donations, roles, stats
 
 from .forms import DonationForm, DonorRegistrationForm, LoginForm
+
+DONATIONS_PER_PAGE = 20
+
+
+def admin_required(view):
+    """Tylko dla roli ADMIN: gość trafia na logowanie, a zwykły dawca dostaje 403."""
+
+    @login_required
+    @wraps(view)
+    def wrapper(request, *args, **kwargs):
+        if not roles.is_admin(request.user):
+            raise PermissionDenied
+        return view(request, *args, **kwargs)
+
+    return wrapper
 
 
 def home(request):
@@ -56,12 +75,18 @@ def dashboard(request):
 
 
 @login_required
+def donation_list(request):
+    """Dziennik donacji zalogowanego dawcy, od najnowszej, po 20 na stronę."""
+    page = Paginator(donations.donations_for(request.user), DONATIONS_PER_PAGE).get_page(
+        request.GET.get("strona")
+    )
+    return render(request, "donations/list.html", {"page": page})
+
+
+@login_required
 def donation_create(request):
     """Formularz „Zarejestruj donację” dla zalogowanego dawcy."""
-    form = DonationForm(
-        request.POST or None,
-        initial={"donation_date": timezone.localdate()},
-    )
+    form = DonationForm(request.POST or None, initial={"donation_date": timezone.localdate()})
     if request.method == "POST" and form.is_valid():
         donation = form.save(commit=False)
         # ostrzeżenie liczymy przed zapisem, żeby nie porównywać donacji z nią samą
@@ -72,13 +97,46 @@ def donation_create(request):
         messages.success(request, f"Zapisano donację: {donation}.")
         if warning:
             messages.warning(request, warning)
-        # TODO(#45): przekierować do dziennika donacji
-        return redirect("dashboard")
+        return redirect("donation_list")
 
+    return _render_donation_form(request, form, title="Zarejestruj donację")
+
+
+@login_required
+def donation_update(request, pk):
+    """Edycja donacji. Cudza donacja daje 404 (serwis filtruje po dawcy)."""
+    donation = donations.get_donation_for(request.user, pk)
+    form = DonationForm(request.POST or None, instance=donation)
+    if request.method == "POST" and form.is_valid():
+        donation = form.save(commit=False)
+        warning = donations.interval_warning(
+            request.user, donation.donation_type, donation.donation_date, exclude_pk=donation.pk
+        )
+        donations.update_donation(request.user, donation)
+        messages.success(request, f"Zapisano zmiany: {donation}.")
+        if warning:
+            messages.warning(request, warning)
+        return redirect("donation_list")
+
+    return _render_donation_form(request, form, title="Edytuj donację")
+
+
+@login_required
+def donation_delete(request, pk):
+    """GET pokazuje stronę z potwierdzeniem, POST usuwa donację."""
+    donation = donations.get_donation_for(request.user, pk)
+    if request.method == "POST":
+        donations.delete_donation(request.user, donation)
+        messages.success(request, f"Usunięto donację: {donation}.")
+        return redirect("donation_list")
+    return render(request, "donations/confirm_delete.html", {"donation": donation})
+
+
+def _render_donation_form(request, form, *, title):
     return render(
         request,
         "donations/form.html",
-        {"form": form, "default_volumes": _default_volumes()},
+        {"form": form, "title": title, "default_volumes": _default_volumes()},
     )
 
 
@@ -88,3 +146,9 @@ def _default_volumes():
         str(t.pk): {"default": t.default_volume_ml, "min": t.min_volume_ml, "max": t.max_volume_ml}
         for t in donations.active_donation_types()
     }
+
+
+@admin_required
+def admin_dashboard(request):
+    """Dashboard administratora z podstawowymi statystykami."""
+    return render(request, "admin_dashboard.html", {"summary": stats.admin_summary()})
