@@ -93,7 +93,7 @@ def test_warning_when_interval_too_short(donor, whole_blood):
 
 
 def test_no_warning_when_interval_long_enough(donor, whole_blood):
-    save_donation(donor, whole_blood, days_ago=whole_blood.min_interval_days)
+    save_donation(donor, whole_blood, days_ago=56)  # 8 tygodni
 
     assert donations.interval_warning(donor, whole_blood, timezone.localdate()) is None
 
