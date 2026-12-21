@@ -3,13 +3,14 @@
 Widok nie zapisuje donacji sam. Wywołuje te funkcje, a one korzystają z modeli.
 """
 
-from datetime import date
+from dataclasses import dataclass
+from datetime import date, timedelta
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Max, Q
 from django.shortcuts import get_object_or_404
 
-from redhero.data.models import Donation, DonationType, Facility
+from redhero.data.models import Donation, DonationInterval, DonationType, Facility
 
 
 def active_donation_types(include_pk=None):
@@ -72,30 +73,74 @@ def delete_donation(user, donation: Donation) -> None:
 def interval_warning(
     user, donation_type: DonationType, donation_date: date, exclude_pk=None
 ) -> str | None:
-    """Ostrzeżenie, gdy od poprzedniej donacji tego rodzaju minęło mniej dni niż minimum.
+    """Ostrzeżenie, gdy donacja wypada przed najwcześniejszym dozwolonym terminem.
 
     Nie blokujemy zapisu: dawca rejestruje donację, która już się odbyła,
     więc tylko informujemy (model-danych, sekcja 6).
-    Odstępy między różnymi rodzajami dojdą razem z kalkulatorem terminów.
     Przy edycji `exclude_pk` pomija edytowaną donację, żeby nie porównywać jej z nią samą.
     """
-    previous = (
-        Donation.objects.filter(
-            user=user, donation_type=donation_type, donation_date__lte=donation_date
-        )
-        .exclude(pk=exclude_pk)
-        .order_by("-donation_date", "-created_at")
-        .first()
-    )
-    if previous is None:
+    limit = binding_interval(user, donation_type, donation_date, exclude_pk=exclude_pk)
+    if limit is None or donation_date >= limit.earliest_date:
         return None
 
-    days = (donation_date - previous.donation_date).days
-    if days < donation_type.min_interval_days:
-        return (
-            f"Uwaga: od poprzedniej donacji ({donation_type.name}, "
-            f"{previous.donation_date:%d.%m.%Y}) minęło {days} dni, "
-            f"a zalecany odstęp to {donation_type.min_interval_days} dni. "
-            "Sprawdź, czy data jest poprawna."
+    days = (donation_date - limit.previous_date).days
+    return (
+        f"Uwaga: od poprzedniej donacji ({limit.previous_type.name}, "
+        f"{limit.previous_date:%d.%m.%Y}) minęło {days} dni, "
+        f"a przed „{donation_type.name}” zalecany odstęp to {limit.min_days} dni. "
+        "Sprawdź, czy data jest poprawna."
+    )
+
+
+@dataclass(frozen=True)
+class IntervalLimit:
+    """Wcześniejsza donacja, która wyznacza najwcześniejszy termin następnej."""
+
+    previous_type: DonationType
+    previous_date: date
+    min_days: int
+
+    @property
+    def earliest_date(self) -> date:
+        # dzień pobrania wlicza się do odstępu (zał. 3 rozporządzenia),
+        # np. po krwi pełnej z 1.01 następna najwcześniej 26.02 (1.01 + 56 dni)
+        return self.previous_date + timedelta(days=self.min_days)
+
+
+def binding_interval(
+    user, next_type: DonationType, before: date | None = None, exclude_pk=None
+) -> IntervalLimit | None:
+    """Która wcześniejsza donacja najdłużej blokuje donację rodzaju `next_type`.
+
+    Odstęp liczy się od każdej wcześniejszej donacji, nie tylko od ostatniej
+    (zał. 3 cz. II.A.4): po osoczu można szybko oddać krew pełną, ale nadal
+    musi minąć 8 tygodni od ostatniej krwi pełnej. Dlatego bierzemy ostatnią
+    donację każdego rodzaju i wybieramy najpóźniejszy wynikający z nich termin.
+    `before` ogranicza się do donacji z tego dnia lub wcześniejszych.
+    Zwraca None, gdy dawca nie ma wcześniejszych donacji.
+    """
+    last_by_type = Donation.objects.filter(user=user).exclude(pk=exclude_pk)
+    if before is not None:
+        last_by_type = last_by_type.filter(donation_date__lte=before)
+    last_by_type = last_by_type.values("donation_type").annotate(last_date=Max("donation_date"))
+
+    intervals = {
+        interval.previous_type_id: interval
+        for interval in DonationInterval.objects.filter(next_type=next_type).select_related(
+            "previous_type"
         )
-    return None
+    }
+
+    binding = None
+    for row in last_by_type:
+        interval = intervals.get(row["donation_type"])
+        if interval is None:  # rodzaj bez zdefiniowanego odstępu: nic nie blokuje
+            continue
+        limit = IntervalLimit(
+            previous_type=interval.previous_type,
+            previous_date=row["last_date"],
+            min_days=interval.min_days_for(user.sex),
+        )
+        if binding is None or limit.earliest_date > binding.earliest_date:
+            binding = limit
+    return binding

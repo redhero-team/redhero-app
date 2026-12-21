@@ -74,9 +74,9 @@ class TimeStampedModel(models.Model):
 class DonationType(models.Model):
     """Słownik rodzajów donacji (krew pełna, osocze, płytki...).
 
-    Trzymamy tu zasady medyczne zamiast wpisywać je w kod: gdy któraś wartość
-    okaże się inna, admin poprawia ją w panelu bez nowego wdrożenia.
-    Wartości startowe są w migracji 0003 i czekają na weryfikację (#42).
+    Zakres objętości służy tylko do sprawdzenia, czy dawca nie pomylił się przy wpisywaniu.
+    Odstępy między donacjami są w `DonationInterval`, bo zależą od pary rodzajów.
+    Źródła wszystkich wartości: docs/domain-rules.md (#42).
     """
 
     code = models.SlugField("kod", unique=True, help_text="Stały identyfikator używany w kodzie.")
@@ -84,14 +84,6 @@ class DonationType(models.Model):
     default_volume_ml = models.PositiveIntegerField("typowa objętość (ml)")
     min_volume_ml = models.PositiveIntegerField("minimalna objętość (ml)")
     max_volume_ml = models.PositiveIntegerField("maksymalna objętość (ml)")
-    whole_blood_equivalent_ml = models.PositiveIntegerField(
-        "ekwiwalent krwi pełnej (ml)",
-        help_text="Ile ml krwi pełnej zalicza się za jedną donację tego rodzaju.",
-    )
-    min_interval_days = models.PositiveIntegerField(
-        "minimalny odstęp (dni)",
-        help_text="Najkrótszy odstęp do kolejnej donacji tego samego rodzaju.",
-    )
     is_active = models.BooleanField("aktywny", default=True)
 
     class Meta:
@@ -109,6 +101,55 @@ class DonationType(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class DonationInterval(models.Model):
+    """Minimalny odstęp między donacjami: po `previous_type` można oddać `next_type`
+    najwcześniej po tylu dniach.
+
+    Odstęp zależy od pary rodzajów, a dla podwójnej erytroaferezy także od płci,
+    więc nie da się go zapisać jednym polem przy rodzaju donacji.
+    Wartości startowe pochodzą z załącznika nr 3 do rozporządzenia MZ
+    (Dz.U. 2025 poz. 756), patrz docs/domain-rules.md, sekcja 3.
+    """
+
+    previous_type = models.ForeignKey(
+        DonationType,
+        verbose_name="poprzednia donacja",
+        on_delete=models.CASCADE,
+        related_name="intervals_after",
+    )
+    next_type = models.ForeignKey(
+        DonationType,
+        verbose_name="następna donacja",
+        on_delete=models.CASCADE,
+        related_name="intervals_before",
+    )
+    min_days_female = models.PositiveIntegerField("minimalny odstęp dla kobiet (dni)")
+    min_days_male = models.PositiveIntegerField("minimalny odstęp dla mężczyzn (dni)")
+
+    class Meta:
+        verbose_name = "odstęp między donacjami"
+        verbose_name_plural = "odstępy między donacjami"
+        ordering = ["next_type__name", "previous_type__name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["previous_type", "next_type"],
+                name="donation_interval_unique_pair",
+                violation_error_message="Odstęp dla tej pary rodzajów już istnieje.",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.previous_type} → {self.next_type}"
+
+    def min_days_for(self, sex: str) -> int:
+        """Odstęp dla płci dawcy. Gdy płeć nie jest znana, bierzemy dłuższy (bezpieczniejszy)."""
+        if sex == User.Sex.FEMALE:
+            return self.min_days_female
+        if sex == User.Sex.MALE:
+            return self.min_days_male
+        return max(self.min_days_female, self.min_days_male)
 
 
 class Facility(models.Model):

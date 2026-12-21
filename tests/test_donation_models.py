@@ -139,15 +139,13 @@ def test_database_rejects_inconsistent_donation_type_volumes(db):
             default_volume_ml=1000,
             min_volume_ml=100,
             max_volume_ml=500,
-            whole_blood_equivalent_ml=100,
-            min_interval_days=1,
         )
 
 
 # --- panel admina (test integracyjny) ---
 
 
-@pytest.mark.parametrize("model", ["donation", "donationtype", "facility"])
+@pytest.mark.parametrize("model", ["donation", "donationtype", "donationinterval", "facility"])
 def test_admin_pages_render(admin_client, model):
     response = admin_client.get(reverse(f"admin:redhero_{model}_changelist"))
 

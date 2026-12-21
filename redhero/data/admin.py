@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 
-from .models import Donation, DonationType, Facility, User
+from .models import Donation, DonationInterval, DonationType, Facility, User
 
 
 @admin.register(User)
@@ -30,12 +30,22 @@ class DonationTypeAdmin(admin.ModelAdmin):
         "name",
         "code",
         "default_volume_ml",
-        "whole_blood_equivalent_ml",
-        "min_interval_days",
+        "min_volume_ml",
+        "max_volume_ml",
         "is_active",
     ]
     list_filter = ["is_active"]
     prepopulated_fields = {"code": ["name"]}
+
+
+@admin.register(DonationInterval)
+class DonationIntervalAdmin(admin.ModelAdmin):
+    """Macierz odstępów (docs/domain-rules.md, sekcja 3). Filtr pokazuje jeden wiersz tabeli."""
+
+    list_display = ["next_type", "previous_type", "min_days_female", "min_days_male"]
+    list_editable = ["min_days_female", "min_days_male"]
+    list_filter = ["next_type"]
+    list_select_related = ["previous_type", "next_type"]
 
 
 @admin.register(Facility)
