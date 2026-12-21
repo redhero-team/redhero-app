@@ -132,3 +132,4 @@ Leukafereza: lekarz może ustalić odstępy indywidualnie (cz. II.B.8).
 | D8 | Zakresy objętości w formularzu służą do wyłapywania literówek. Normą prawną są tylko krew pełna 405–495 ml, KKCz ≤ 400 ml i osocze ≤ 880 ml. | migracja `0007` |
 | D9 | Limity roczne (sekcja 4) na razie **nie są walidowane**. Kandydat na „Should have” w kalkulatorze. | — |
 | D10 | Płytki + osocze w kombinacji, której tabela nie opisuje (np. osocze 400 ml i 0,8 dawki): każdy składnik liczymy **osobno i sumujemy**, jak przy niedokończonej donacji łączonej. | `equivalent._platelets_plasma` |
+| D11 | Płeć nieznana (np. konto admina): panel dawcy pokazuje postęp do **wyższych, męskich** progów odznak, tak jak przy odstępach (D4). Odznaki pokazujemy jako „osiągnięto próg”, bo nadaje je PCK. | `services/dashboard.badges_for` |
