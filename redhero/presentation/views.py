@@ -12,7 +12,7 @@ from django.views.decorators.http import require_POST
 
 from redhero.services import donations, equivalent, roles, stats
 
-from .forms import DonationForm, DonorRegistrationForm, LoginForm
+from .forms import DonationForm, DonorRegistrationForm, EquivalentCalculatorForm, LoginForm
 
 DONATIONS_PER_PAGE = 20
 
@@ -145,25 +145,43 @@ def _render_donation_form(request, form, *, title):
     return render(
         request,
         "donations/form.html",
-        {"form": form, "title": title, "default_volumes": _default_volumes()},
+        {"form": form, "title": title, "type_hints": _type_hints()},
     )
 
 
-def _default_volumes():
-    """Dane rodzajów dla skryptu w formularzu: typowa objętość, zakres
-    i czy pokazać pole dawek. Przy płytkach z osoczem objętość to samo osocze."""
+def _type_hints():
+    """Dane rodzajów dla skryptu w formularzach: typowa objętość, zakres i które pola
+    pokazać. Przy płytkach z osoczem objętość to samo osocze."""
     return {
         str(t.pk): {
             "default": t.default_volume_ml,
             "min": t.min_volume_ml,
             "max": t.max_volume_ml,
             "doses": t.uses_doses,
+            "volume": equivalent.needs_volume(t),
             "volume_label": (
                 "Objętość osocza (ml)" if t.code == "platelets_plasma" else "Objętość (ml)"
             ),
         }
         for t in donations.active_donation_types()
     }
+
+
+def equivalent_calculator(request):
+    """Kalkulator przelicznika na krew pełną. Dostępny też bez logowania.
+
+    Formularz działa przez GET: niczego nie zapisuje, a wynik można podlinkować.
+    """
+    form = EquivalentCalculatorForm(
+        request.GET if "donation_type" in request.GET else None,
+        initial={"donation_date": timezone.localdate()},
+    )
+    result = form.calculate() if form.is_bound and form.is_valid() else None
+    return render(
+        request,
+        "calculators/equivalent.html",
+        {"form": form, "result": result, "type_hints": _type_hints()},
+    )
 
 
 @admin_required

@@ -8,8 +8,8 @@ from django import forms
 from django.contrib.auth import get_user_model, password_validation
 from django.contrib.auth.forms import AuthenticationForm
 
-from redhero.data.models import Donation
-from redhero.services import accounts, donations
+from redhero.data.models import MAX_DOSES, MIN_DOSES, Donation
+from redhero.services import accounts, donations, equivalent
 
 User = get_user_model()
 
@@ -147,3 +147,70 @@ class DonationForm(BootstrapFormMixin, forms.ModelForm):
             include_pk=self.instance.facility_id
         )
         self.fields["facility"].empty_label = "— inne miejsce (wpisz poniżej) —"
+
+
+class EquivalentCalculatorForm(BootstrapFormMixin, forms.Form):
+    """Kalkulator przelicznika na krew pełną. Pyta tylko o dane potrzebne dla rodzaju."""
+
+    donation_type = forms.ModelChoiceField(
+        label="Rodzaj donacji", queryset=None, empty_label="— wybierz —"
+    )
+    donation_date = forms.DateField(
+        label="Data donacji",
+        widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+        help_text="Od daty zależą zasady: przeliczniki zmieniły się 27.08.2024.",
+    )
+    volume_ml = forms.IntegerField(
+        label="Objętość (ml)",
+        required=False,
+        min_value=1,
+        widget=forms.NumberInput(attrs={"step": 1}),
+    )
+    therapeutic_doses = forms.DecimalField(
+        label="Liczba dawek terapeutycznych",
+        required=False,
+        min_value=MIN_DOSES,
+        max_value=MAX_DOSES,
+        max_digits=3,
+        decimal_places=1,
+        widget=forms.NumberInput(attrs={"step": "0.1"}),
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["donation_type"].queryset = donations.active_donation_types()
+
+    def clean(self):
+        cleaned = super().clean()
+        dtype = cleaned.get("donation_type")
+        if dtype is None:
+            return cleaned
+
+        volume = cleaned.get("volume_ml")
+        if equivalent.needs_volume(dtype):
+            if volume is None and "volume_ml" not in self.errors:
+                self.add_error("volume_ml", "Podaj objętość.")
+            elif volume is not None and volume > dtype.max_volume_ml:
+                self.add_error(
+                    "volume_ml",
+                    f"Dla rodzaju „{dtype.name}” objętość może wynosić najwyżej "
+                    f"{dtype.max_volume_ml} ml.",
+                )
+        else:
+            cleaned["volume_ml"] = None
+
+        if dtype.uses_doses:
+            if cleaned.get("therapeutic_doses") is None and "therapeutic_doses" not in self.errors:
+                self.add_error("therapeutic_doses", "Podaj liczbę dawek terapeutycznych.")
+        else:
+            cleaned["therapeutic_doses"] = None
+        return cleaned
+
+    def calculate(self):
+        data = self.cleaned_data
+        return equivalent.calculate(
+            data["donation_type"],
+            data["donation_date"],
+            data["volume_ml"],
+            data["therapeutic_doses"],
+        )

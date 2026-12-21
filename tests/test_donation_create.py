@@ -128,7 +128,7 @@ def test_form_renders_with_today_as_default(logged_client):
 
     assert response.status_code == 200
     assert timezone.localdate().isoformat() in response.content.decode()
-    assert 'id="default-volumes"' in response.content.decode()
+    assert 'id="type-hints"' in response.content.decode()
 
 
 def test_valid_donation_is_saved_for_logged_in_user(logged_client, donor, whole_blood, facility):

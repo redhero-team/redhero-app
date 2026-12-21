@@ -230,7 +230,7 @@ def test_form_shows_error_without_doses(logged_client, types, donor):
 
 
 def test_form_tells_script_which_types_use_doses(logged_client, types):
-    volumes = logged_client.get(reverse("donation_create")).context["default_volumes"]
+    volumes = logged_client.get(reverse("donation_create")).context["type_hints"]
     assert volumes[str(types["platelets"].pk)]["doses"] is True
     assert volumes[str(types["whole_blood"].pk)]["doses"] is False
     assert volumes[str(types["platelets_plasma"].pk)]["volume_label"] == "Objętość osocza (ml)"
@@ -247,3 +247,105 @@ def test_journal_shows_equivalent_and_total(logged_client, types, donor):
     assert sorted(d.equivalent_ml for d in page) == [250, 450]
     assert response.context["total_equivalent_ml"] == 700
     assert "700 ml" in response.content.decode()
+
+
+# --- strona kalkulatora ---
+
+
+def calc(client, **params):
+    return client.get(reverse("equivalent_calculator"), params)
+
+
+def test_calculator_is_public(client, db):
+    response = calc(client)
+    assert response.status_code == 200
+    assert response.context["result"] is None
+    assert not response.context["form"].is_bound  # pusta strona bez błędów
+
+
+def test_calculator_plasma(client, types):
+    response = calc(
+        client, donation_type=types["plasma"].pk, donation_date="2025-03-01", volume_ml=650
+    )
+    result = response.context["result"]
+    assert result.equivalent_ml == 250
+    assert not result.old_rules
+    assert "250 ml" in response.content.decode()
+
+
+def test_calculator_old_rules(client, types):
+    response = calc(
+        client, donation_type=types["plasma"].pk, donation_date="2023-03-01", volume_ml=600
+    )
+    assert response.context["result"].equivalent_ml == 200
+    assert response.context["result"].old_rules
+    assert "starym brzmieniu" in response.content.decode()
+
+
+def test_calculator_platelets_need_only_doses(client, types):
+    response = calc(
+        client,
+        donation_type=types["platelets"].pk,
+        donation_date="2025-03-01",
+        therapeutic_doses="1.5",
+    )
+    assert response.context["result"].equivalent_ml == 1000
+
+
+def test_calculator_platelets_plasma_need_both(client, types):
+    response = calc(
+        client,
+        donation_type=types["platelets_plasma"].pk,
+        donation_date="2025-03-01",
+        volume_ml=200,
+        therapeutic_doses="0.8",
+    )
+    assert response.context["result"].equivalent_ml == 650
+
+
+def test_calculator_below_threshold_explains_zero(client, types):
+    response = calc(
+        client, donation_type=types["plasma"].pk, donation_date="2025-03-01", volume_ml=100
+    )
+    assert response.context["result"].equivalent_ml == 0
+    assert "poniżej dolnej granicy" in response.content.decode()
+
+
+@pytest.mark.parametrize(
+    ("code", "params", "field", "message"),
+    [
+        ("plasma", {}, "volume_ml", "Podaj objętość."),
+        ("white_cells", {}, "therapeutic_doses", "Podaj liczbę dawek terapeutycznych."),
+        ("plasma", {"volume_ml": 5000}, "volume_ml", "najwyżej 880 ml"),
+        ("platelets", {"therapeutic_doses": "9"}, "therapeutic_doses", "4"),
+    ],
+)
+def test_calculator_validation(client, types, code, params, field, message):
+    response = calc(client, donation_type=types[code].pk, donation_date="2025-03-01", **params)
+    form = response.context["form"]
+    assert response.context["result"] is None
+    assert message in " ".join(form.errors[field])
+
+
+def test_calculator_requires_type_and_date(client, db):
+    form = calc(client, donation_type="").context["form"]
+    assert "donation_type" in form.errors
+    assert "donation_date" in form.errors
+
+
+def test_calculator_ignores_fields_not_needed(client, types):
+    # dawki przy krwi pełnej nie mają znaczenia, nawet spoza zakresu
+    response = calc(
+        client,
+        donation_type=types["whole_blood"].pk,
+        donation_date="2025-03-01",
+        volume_ml=450,
+        therapeutic_doses="2",
+    )
+    assert response.context["result"].equivalent_ml == 450
+
+
+def test_navigation_links_to_calculator(client, donor):
+    assert reverse("equivalent_calculator") in client.get(reverse("home")).content.decode()
+    client.force_login(donor)
+    assert reverse("equivalent_calculator") in client.get(reverse("dashboard")).content.decode()

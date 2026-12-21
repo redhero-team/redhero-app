@@ -5,10 +5,11 @@ Ekwiwalent nie jest stały dla rodzaju donacji: zależy od ilości oddanego skł
 i od daty donacji. Tabele ze źródłami: docs/domain-rules.md, sekcje 2 i 2a.
 """
 
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from redhero.data.models import Donation
+from redhero.data.models import Donation, DonationType
 
 # Od tego dnia obowiązuje tabela z rozporządzenia MZ (Dz.U. 2024 poz. 1738, § 2).
 # Wcześniejsze donacje liczymy według art. 8 ustawy w starym brzmieniu (decyzja D7).
@@ -34,6 +35,40 @@ def whole_blood_equivalent(donation: Donation) -> int:
 def total_equivalent(donations) -> int:
     """Suma ekwiwalentów, np. wszystkich donacji dawcy (dziennik, dashboard #40)."""
     return sum(whole_blood_equivalent(d) for d in donations)
+
+
+# Rodzaje, przy których przelicznik w ogóle nie patrzy na objętość, tylko na dawki.
+VOLUME_IRRELEVANT_CODES = frozenset({"platelets", "white_cells"})
+
+
+def needs_volume(donation_type: DonationType) -> bool:
+    """Czy do przeliczenia potrzebna jest objętość (kalkulator pyta tylko o potrzebne dane)."""
+    return donation_type.code not in VOLUME_IRRELEVANT_CODES
+
+
+@dataclass(frozen=True)
+class Calculation:
+    equivalent_ml: int
+    old_rules: bool  # True: donacja sprzed 27.08.2024, liczona według starej ustawy
+
+
+def calculate(
+    donation_type: DonationType,
+    donation_date: date,
+    volume_ml: int | None = None,
+    therapeutic_doses: Decimal | None = None,
+) -> Calculation:
+    """Kalkulator przelicznika: ten sam algorytm co dla donacji z dziennika."""
+    donation = Donation(
+        donation_type=donation_type,
+        donation_date=donation_date,
+        volume_ml=volume_ml or 0,
+        therapeutic_doses=therapeutic_doses,
+    )
+    return Calculation(
+        equivalent_ml=whole_blood_equivalent(donation),
+        old_rules=donation_type.code != "whole_blood" and donation_date < NEW_RULES_FROM,
+    )
 
 
 # --- od 27.08.2024: tabela z załącznika do rozporządzenia (sekcja 2) ---

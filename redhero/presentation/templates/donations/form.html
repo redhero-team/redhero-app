@@ -32,13 +32,13 @@
     </div>
   </div>
 
-  {{ default_volumes|json_script:"default-volumes" }}
+  {{ type_hints|json_script:"type-hints" }}
   <script>
     // Po wyborze rodzaju podpowiada typową objętość, ustawia zakres pola
     // i pokazuje pole dawek tylko dla płytek i granulocytów.
     // Walidacja i tak odbywa się na serwerze, to tylko wygoda.
     (function () {
-      const volumes = JSON.parse(document.getElementById("default-volumes").textContent);
+      const volumes = JSON.parse(document.getElementById("type-hints").textContent);
       const type = document.getElementById("{{ form.donation_type.id_for_label }}");
       const volume = document.getElementById("{{ form.volume_ml.id_for_label }}");
       const volumeLabel = document.querySelector('label[for="' + volume.id + '"]');
