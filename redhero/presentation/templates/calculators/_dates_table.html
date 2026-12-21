@@ -1,0 +1,34 @@
+{# Tabela najbliższych terminów; `dates` to lista NextDate z services/donations.py. #}
+<div class="table-responsive">
+  <table class="table align-middle">
+    <thead>
+      <tr>
+        <th scope="col">Rodzaj donacji</th>
+        <th scope="col">Najwcześniej</th>
+        <th scope="col">Dlaczego</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in dates %}
+        <tr>
+          <td>{{ item.donation_type.name }}</td>
+          <td class="text-nowrap">
+            {% if item.available %}
+              <span class="badge text-bg-success">możesz oddać</span>
+            {% else %}
+              <strong>{{ item.earliest_date|date:"d.m.Y" }}</strong>
+              <div class="small text-body-secondary">za {{ item.days_left }} dni</div>
+            {% endif %}
+          </td>
+          <td class="small">
+            {% if item.limit %}
+              {{ item.limit.interval_label }} po: {{ item.limit.previous_type.name }} ({{ item.limit.previous_date|date:"d.m.Y" }})
+            {% else %}
+              <span class="text-body-secondary">brak wcześniejszych donacji</span>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

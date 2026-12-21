@@ -1,0 +1,9 @@
+{# Zakładki kalkulatora krwiodawcy: przelicznik (#41) i terminy (#61). #}
+<ul class="nav nav-tabs mb-3">
+  <li class="nav-item">
+    <a class="nav-link{% if active == 'equivalent' %} active" aria-current="page{% endif %}" href="{% url 'equivalent_calculator' %}">Przelicznik na krew pełną</a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link{% if active == 'dates' %} active" aria-current="page{% endif %}" href="{% url 'dates_calculator' %}">Terminy donacji</a>
+  </li>
+</ul>
