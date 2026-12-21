@@ -189,6 +189,54 @@ class Facility(models.Model):
         return f"{self.name} ({self.city})"
 
 
+class FaqEntry(models.Model):
+    """Pytanie i odpowiedź na stronie FAQ (#39). Treść edytuje administrator w /admin/."""
+
+    question = models.CharField("pytanie", max_length=200)
+    answer = models.TextField("odpowiedź")
+    order = models.PositiveIntegerField(
+        "kolejność", default=0, help_text="Mniejsza liczba = wyżej na liście."
+    )
+    is_published = models.BooleanField("opublikowane", default=True)
+
+    class Meta:
+        verbose_name = "pytanie FAQ"
+        verbose_name_plural = "pytania FAQ"
+        ordering = ["order", "pk"]
+
+    def __str__(self):
+        return self.question
+
+
+class Question(TimeStampedModel):
+    """Pytanie wysłane przez formularz w FAQ (#39).
+
+    Zapisujemy je w bazie, żeby administrator widział je w panelu, nawet gdy
+    e-mail nie dotrze. Wysłany e-mail to tylko powiadomienie.
+    """
+
+    email = models.EmailField("e-mail pytającego")
+    subject = models.CharField("temat", max_length=120)
+    message = models.TextField("treść")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="konto",
+        on_delete=models.SET_NULL,  # pytanie zostaje po usunięciu konta
+        null=True,
+        blank=True,
+        related_name="questions",
+    )
+    is_answered = models.BooleanField("odpowiedziano", default=False)
+
+    class Meta:
+        verbose_name = "pytanie dawcy"
+        verbose_name_plural = "pytania dawców"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return self.subject
+
+
 class Donation(TimeStampedModel):
     """Pojedyncza donacja dawcy: główna encja aplikacji (pełny CRUD, W3)."""
 

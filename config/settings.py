@@ -116,3 +116,18 @@ STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# --- Poczta (#39: pytania z formularza FAQ) ---
+# Domyślnie e-maile wypisują się w logach kontenera, bez prawdziwego serwera pocztowego.
+# Na produkcji: DJANGO_EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend + dane SMTP.
+EMAIL_BACKEND = os.environ.get(
+    "DJANGO_EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend"
+)
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "localhost")
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", default=True)
+DEFAULT_FROM_EMAIL = os.environ.get("DJANGO_DEFAULT_FROM_EMAIL", "RedHero <noreply@redhero.local>")
+# Skrzynka zespołu, na którą trafiają pytania dawców
+REDHERO_CONTACT_EMAIL = os.environ.get("REDHERO_CONTACT_EMAIL", "kontakt@redhero.local")

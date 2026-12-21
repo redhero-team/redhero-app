@@ -1,7 +1,15 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 
-from .models import Donation, DonationInterval, DonationType, Facility, User
+from .models import (
+    Donation,
+    DonationInterval,
+    DonationType,
+    Facility,
+    FaqEntry,
+    Question,
+    User,
+)
 
 
 @admin.register(User)
@@ -46,6 +54,31 @@ class DonationIntervalAdmin(admin.ModelAdmin):
     list_editable = ["min_days_female", "min_days_male"]
     list_filter = ["next_type"]
     list_select_related = ["previous_type", "next_type"]
+
+
+@admin.register(FaqEntry)
+class FaqEntryAdmin(admin.ModelAdmin):
+    list_display = ["question", "order", "is_published"]
+    list_editable = ["order", "is_published"]
+    list_filter = ["is_published"]
+    search_fields = ["question", "answer"]
+
+
+@admin.register(Question)
+class QuestionAdmin(admin.ModelAdmin):
+    """Pytania z formularza FAQ. Treść jest tylko do odczytu, admin zmienia jedynie status."""
+
+    list_display = ["created_at", "subject", "email", "user", "is_answered"]
+    list_editable = ["is_answered"]
+    list_filter = ["is_answered"]
+    search_fields = ["subject", "message", "email"]
+    date_hierarchy = "created_at"
+    list_select_related = ["user"]
+    fields = ["created_at", "email", "user", "subject", "message", "is_answered"]
+    readonly_fields = ["created_at", "email", "user", "subject", "message"]
+
+    def has_add_permission(self, request):
+        return False  # pytania przychodzą tylko z formularza
 
 
 @admin.register(Facility)
