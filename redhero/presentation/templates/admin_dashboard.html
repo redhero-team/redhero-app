@@ -37,6 +37,31 @@
     </div>
   </div>
 
+  <section class="card mb-4">
+    <div class="card-body">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <h2 class="h5 mb-0">
+          Pytania dawców
+          {% if unanswered_count %}<span class="badge text-bg-danger">nowe: {{ unanswered_count }}</span>{% endif %}
+        </h2>
+        <a class="small" href="{% url 'admin:redhero_question_changelist' %}?is_answered__exact=0">Wszystkie nieodpowiedziane →</a>
+      </div>
+      {% if unanswered %}
+        <ul class="list-group list-group-flush">
+          {% for question in unanswered %}
+            <li class="list-group-item px-0">
+              <a href="{% url 'admin:redhero_question_change' question.pk %}">{{ question.subject }}</a>
+              <span class="small text-body-secondary">· {{ question.email }} · {{ question.created_at|date:"d.m.Y H:i" }}</span>
+              <div class="small text-body-secondary">{{ question.message|truncatechars:120 }}</div>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="text-body-secondary mb-0">Brak nowych pytań.</p>
+      {% endif %}
+    </div>
+  </section>
+
   <div class="row g-4">
     <div class="col-lg-6">
       <h2 class="h5">Donacje według rodzaju</h2>

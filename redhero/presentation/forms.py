@@ -249,3 +249,31 @@ class WhatIfForm(BootstrapFormMixin, forms.Form):
         data = self.cleaned_data
         sex = self.user.sex if self.user else data["sex"]
         return donations.what_if_dates(data["donation_type"], data["donation_date"], sex)
+
+
+class QuestionForm(BootstrapFormMixin, forms.Form):
+    """Pytanie mailowe z FAQ (#39). Pole `website` to pułapka na boty (człowiek go nie widzi)."""
+
+    email = forms.EmailField(label="Twój adres e-mail", help_text="Na ten adres odpowiemy.")
+    subject = forms.CharField(label="Temat", max_length=120)
+    message = forms.CharField(
+        label="Treść pytania",
+        min_length=10,
+        max_length=2000,
+        widget=forms.Textarea(attrs={"rows": 5}),
+    )
+    website = forms.CharField(
+        required=False,
+        label="Zostaw to pole puste",
+        widget=forms.TextInput(attrs={"tabindex": "-1", "autocomplete": "off"}),
+    )
+
+    def clean_subject(self):
+        subject = self.cleaned_data["subject"]
+        # znak nowej linii w temacie pozwoliłby dopisać własne nagłówki e-maila
+        if "\n" in subject or "\r" in subject:
+            raise forms.ValidationError("Temat musi mieścić się w jednej linii.")
+        return subject
+
+    def is_spam(self) -> bool:
+        return bool(self.cleaned_data.get("website"))

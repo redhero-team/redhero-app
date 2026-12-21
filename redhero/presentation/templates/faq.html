@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+
+{% block title %}FAQ – RedHero{% endblock %}
+
+{% block content %}
+  <div class="row justify-content-center">
+    <div class="col-lg-8">
+      <h1 class="h3 mb-3">Najczęstsze pytania</h1>
+
+      {% if entries %}
+        <div class="accordion mb-5" id="faq">
+          {% for entry in entries %}
+            <div class="accordion-item">
+              <h2 class="accordion-header">
+                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse"
+                        data-bs-target="#faq-{{ entry.pk }}" aria-expanded="false" aria-controls="faq-{{ entry.pk }}">
+                  {{ entry.question }}
+                </button>
+              </h2>
+              <div id="faq-{{ entry.pk }}" class="accordion-collapse collapse" data-bs-parent="#faq">
+                <div class="accordion-body">{{ entry.answer|linebreaksbr }}</div>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="text-body-secondary mb-5">Nie ma jeszcze żadnych pytań.</p>
+      {% endif %}
+
+      <h2 class="h4" id="zadaj-pytanie">Nie znalazłeś odpowiedzi? Zadaj pytanie</h2>
+      <p class="text-body-secondary">Wyślemy je do zespołu RedHero, a odpowiedź dostaniesz e-mailem. W sprawach zdrowia skontaktuj się z lekarzem w swoim RCKiK.</p>
+
+      <form method="post" action="{% url 'faq' %}#zadaj-pytanie" novalidate>
+        {% csrf_token %}
+        {% include "partials/field.html" with field=form.email %}
+        {% include "partials/field.html" with field=form.subject %}
+        {% include "partials/field.html" with field=form.message %}
+        {# pułapka na boty: pole ukryte przed ludźmi i czytnikami ekranu #}
+        <div class="d-none" aria-hidden="true">{{ form.website }}</div>
+        <button type="submit" class="btn btn-danger">Wyślij pytanie</button>
+      </form>
+    </div>
+  </div>
+{% endblock %}

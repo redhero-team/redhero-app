@@ -16,6 +16,7 @@
           <a class="nav-link" href="{% url 'donation_list' %}">Dziennik</a>
           <a class="nav-link" href="{% url 'donation_create' %}">Zarejestruj donację</a>
           <a class="nav-link" href="{% url 'equivalent_calculator' %}">Kalkulator</a>
+          <a class="nav-link" href="{% url 'faq' %}">FAQ</a>
           {% if is_admin %}
             <a class="nav-link" href="{% url 'admin_dashboard' %}">Panel admina</a>
           {% endif %}
@@ -26,6 +27,7 @@
           </form>
         {% else %}
           <a class="nav-link" href="{% url 'equivalent_calculator' %}">Kalkulator</a>
+          <a class="nav-link" href="{% url 'faq' %}">FAQ</a>
           <a class="nav-link" href="{% url 'login' %}">Zaloguj się</a>
           <a class="nav-link" href="{% url 'register' %}">Zarejestruj się</a>
         {% endif %}

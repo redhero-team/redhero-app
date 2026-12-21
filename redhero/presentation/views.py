@@ -11,13 +11,14 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from redhero.services import dashboard as dashboard_service
-from redhero.services import donations, equivalent, roles, stats
+from redhero.services import donations, equivalent, faq, roles, stats
 
 from .forms import (
     DonationForm,
     DonorRegistrationForm,
     EquivalentCalculatorForm,
     LoginForm,
+    QuestionForm,
     WhatIfForm,
 )
 
@@ -216,7 +217,30 @@ def dates_calculator(request):
     return render(request, "calculators/dates.html", context)
 
 
+def faq_page(request):
+    """FAQ i formularz pytania mailowego (#39). Dostępne także bez logowania."""
+    user = request.user if request.user.is_authenticated else None
+    form = QuestionForm(request.POST or None, initial={"email": user.email if user else ""})
+    if request.method == "POST" and form.is_valid():
+        # botowi udajemy sukces, żeby nie próbował dalej, ale niczego nie wysyłamy
+        if not form.is_spam():
+            data = form.cleaned_data
+            faq.ask_question(data["email"], data["subject"], data["message"], user=user)
+        messages.success(request, "Dziękujemy! Pytanie zostało wysłane. Odpowiemy e-mailem.")
+        return redirect("faq")
+    return render(request, "faq.html", {"entries": faq.published_entries(), "form": form})
+
+
 @admin_required
 def admin_dashboard(request):
     """Dashboard administratora z podstawowymi statystykami."""
-    return render(request, "admin_dashboard.html", {"summary": stats.admin_summary()})
+    unanswered = faq.unanswered_questions()
+    return render(
+        request,
+        "admin_dashboard.html",
+        {
+            "summary": stats.admin_summary(),
+            "unanswered_count": unanswered.count(),
+            "unanswered": unanswered[: faq.UNANSWERED_ON_DASHBOARD],
+        },
+    )
