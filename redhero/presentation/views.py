@@ -12,7 +12,13 @@ from django.views.decorators.http import require_POST
 
 from redhero.services import donations, equivalent, roles, stats
 
-from .forms import DonationForm, DonorRegistrationForm, EquivalentCalculatorForm, LoginForm
+from .forms import (
+    DonationForm,
+    DonorRegistrationForm,
+    EquivalentCalculatorForm,
+    LoginForm,
+    WhatIfForm,
+)
 
 DONATIONS_PER_PAGE = 20
 
@@ -182,6 +188,29 @@ def equivalent_calculator(request):
         "calculators/equivalent.html",
         {"form": form, "result": result, "type_hints": _type_hints()},
     )
+
+
+def dates_calculator(request):
+    """Kalkulator terminów (#61).
+
+    Zalogowany dawca widzi terminy wynikające z jego dziennika. Każdy (także gość)
+    może sprawdzić, jakie terminy wynikną z jednej donacji („co jeśli”).
+    """
+    form = WhatIfForm(
+        request.GET if "donation_type" in request.GET else None,
+        user=request.user,
+        initial={"donation_date": timezone.localdate()},
+    )
+    context = {
+        "form": form,
+        "what_if": form.dates() if form.is_bound and form.is_valid() else None,
+        "my_dates": None,
+        "has_donations": False,
+    }
+    if request.user.is_authenticated:
+        context["my_dates"] = donations.next_dates(request.user)
+        context["has_donations"] = any(d.limit for d in context["my_dates"])
+    return render(request, "calculators/dates.html", context)
 
 
 @admin_required

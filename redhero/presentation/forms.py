@@ -214,3 +214,38 @@ class EquivalentCalculatorForm(BootstrapFormMixin, forms.Form):
             data["volume_ml"],
             data["therapeutic_doses"],
         )
+
+
+class WhatIfForm(BootstrapFormMixin, forms.Form):
+    """Kalkulator terminów w trybie „co jeśli”: jedna donacja i wynikające z niej terminy.
+
+    Płeć podaje tylko gość. Zalogowanemu dawcy widok usuwa to pole i bierze płeć z konta.
+    """
+
+    donation_type = forms.ModelChoiceField(
+        label="Rodzaj donacji", queryset=None, empty_label="— wybierz —"
+    )
+    donation_date = forms.DateField(
+        label="Data donacji",
+        widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+        help_text="Może być z przyszłości, jeśli planujesz donację.",
+    )
+    sex = forms.ChoiceField(
+        label="Płeć",
+        required=False,
+        choices=[("", "— nie podaję —"), *User.Sex.choices],
+        help_text="Po podwójnej erytroaferezie odstęp zależy od płci. "
+        "Bez płci liczymy dłuższy odstęp.",
+    )
+
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["donation_type"].queryset = donations.active_donation_types()
+        self.user = user if user is not None and user.is_authenticated else None
+        if self.user:
+            del self.fields["sex"]
+
+    def dates(self):
+        data = self.cleaned_data
+        sex = self.user.sex if self.user else data["sex"]
+        return donations.what_if_dates(data["donation_type"], data["donation_date"], sex)

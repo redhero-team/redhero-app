@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+
+{% block title %}Kalkulator terminów – RedHero{% endblock %}
+
+{% block content %}
+  <div class="row justify-content-center">
+    <div class="col-lg-9">
+      <h1 class="h3 mb-3">Kalkulator krwiodawcy</h1>
+      {% include "calculators/_tabs.html" with active="dates" %}
+
+      {% if my_dates is not None %}
+        <section class="mb-4">
+          <h2 class="h5">Twoje najbliższe terminy</h2>
+          {% if has_donations %}
+            <p class="text-body-secondary small">Na podstawie donacji z Twojego <a href="{% url 'donation_list' %}">dziennika</a>. Odstęp liczy się od każdej wcześniejszej donacji, nie tylko od ostatniej.</p>
+          {% else %}
+            <p class="text-body-secondary small">Nie masz jeszcze donacji w <a href="{% url 'donation_list' %}">dzienniku</a>, więc nic nie blokuje kolejnej donacji.</p>
+          {% endif %}
+          {% include "calculators/_dates_table.html" with dates=my_dates %}
+        </section>
+      {% endif %}
+
+      <section>
+        <h2 class="h5">Co jeśli oddam…?</h2>
+        <p class="text-body-secondary small">Wybierz rodzaj i datę jednej donacji, a zobaczysz, kiedy po niej możesz oddać każdy rodzaj.</p>
+        <form method="get" novalidate class="row g-2 align-items-start">
+          <div class="col-md">{% include "partials/field.html" with field=form.donation_type %}</div>
+          <div class="col-md">{% include "partials/field.html" with field=form.donation_date %}</div>
+          {% if form.sex %}<div class="col-md">{% include "partials/field.html" with field=form.sex %}</div>{% endif %}
+          <div class="col-12"><button type="submit" class="btn btn-danger">Policz terminy</button></div>
+        </form>
+        {% if what_if %}
+          <div class="mt-3">{% include "calculators/_dates_table.html" with dates=what_if %}</div>
+        {% endif %}
+      </section>
+
+      <p class="small text-body-secondary mt-4">
+        Terminy wynikają z minimalnych odstępów z rozporządzenia MZ (Dz.U. 2025 poz. 756, zał. 3).
+        Aplikacja tylko informuje: o dopuszczeniu do donacji zawsze decyduje lekarz w RCKiK,
+        który może wyznaczyć inny odstęp.
+      </p>
+    </div>
+  </div>
+{% endblock %}

@@ -3,12 +3,14 @@
 Widok nie zapisuje donacji sam. Wywołuje te funkcje, a one korzystają z modeli.
 """
 
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, timedelta
 
 from django.db import transaction
 from django.db.models import Max, Q
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 
 from redhero.data.models import Donation, DonationInterval, DonationType, Facility
 
@@ -101,6 +103,15 @@ class IntervalLimit:
     min_days: int
 
     @property
+    def interval_label(self) -> str:
+        """Odstęp tak, jak zapisano go w rozporządzeniu: w tygodniach albo godzinach."""
+        if self.min_days == 2:
+            return "48 h"
+        if self.min_days % 7 == 0:
+            return f"{self.min_days // 7} tyg."
+        return f"{self.min_days} dni"
+
+    @property
     def earliest_date(self) -> date:
         # dzień pobrania wlicza się do odstępu (zał. 3 rozporządzenia),
         # np. po krwi pełnej z 1.01 następna najwcześniej 26.02 (1.01 + 56 dni)
@@ -119,28 +130,96 @@ def binding_interval(
     `before` ogranicza się do donacji z tego dnia lub wcześniejszych.
     Zwraca None, gdy dawca nie ma wcześniejszych donacji.
     """
-    last_by_type = Donation.objects.filter(user=user).exclude(pk=exclude_pk)
-    if before is not None:
-        last_by_type = last_by_type.filter(donation_date__lte=before)
-    last_by_type = last_by_type.values("donation_type").annotate(last_date=Max("donation_date"))
-
     intervals = {
         interval.previous_type_id: interval
         for interval in DonationInterval.objects.filter(next_type=next_type).select_related(
             "previous_type"
         )
     }
+    return _binding(_last_dates(user, before, exclude_pk), intervals, user.sex)
 
+
+def _last_dates(user, before: date | None = None, exclude_pk=None) -> dict[int, date]:
+    """Data ostatniej donacji każdego rodzaju: {id rodzaju: data}."""
+    donations = Donation.objects.filter(user=user).exclude(pk=exclude_pk)
+    if before is not None:
+        donations = donations.filter(donation_date__lte=before)
+    rows = donations.values("donation_type").annotate(last_date=Max("donation_date"))
+    return {row["donation_type"]: row["last_date"] for row in rows}
+
+
+def _binding(
+    last_dates: dict[int, date], intervals: dict[int, DonationInterval], sex: str
+) -> IntervalLimit | None:
+    """Najpóźniejszy termin wynikający z ostatnich donacji każdego rodzaju.
+
+    `intervals` to odstępy przed jednym rodzajem donacji: {id poprzedniego rodzaju: odstęp}.
+    """
     binding = None
-    for row in last_by_type:
-        interval = intervals.get(row["donation_type"])
+    for type_id, last_date in last_dates.items():
+        interval = intervals.get(type_id)
         if interval is None:  # rodzaj bez zdefiniowanego odstępu: nic nie blokuje
             continue
         limit = IntervalLimit(
             previous_type=interval.previous_type,
-            previous_date=row["last_date"],
-            min_days=interval.min_days_for(user.sex),
+            previous_date=last_date,
+            min_days=interval.min_days_for(sex),
         )
         if binding is None or limit.earliest_date > binding.earliest_date:
             binding = limit
     return binding
+
+
+# --- kalkulator terminów (#61) ---
+
+
+@dataclass(frozen=True)
+class NextDate:
+    """Najbliższy dozwolony termin donacji jednego rodzaju."""
+
+    donation_type: DonationType
+    limit: IntervalLimit | None  # donacja, która wyznacza termin; None: nic nie blokuje
+    today: date
+
+    @property
+    def earliest_date(self) -> date:
+        return self.limit.earliest_date if self.limit else self.today
+
+    @property
+    def available(self) -> bool:
+        return self.earliest_date <= self.today
+
+    @property
+    def days_left(self) -> int:
+        return max((self.earliest_date - self.today).days, 0)
+
+
+def next_dates(user, today: date | None = None) -> list[NextDate]:
+    """Najbliższe terminy wszystkich rodzajów donacji na podstawie dziennika dawcy."""
+    return _next_dates(_last_dates(user), user.sex, today)
+
+
+def what_if_dates(
+    donation_type: DonationType, donation_date: date, sex: str, today: date | None = None
+) -> list[NextDate]:
+    """Terminy, które wynikną z jednej donacji: tryb „co jeśli” kalkulatora.
+
+    Działa bez konta, więc płeć podaje się wprost (pusta: dłuższy odstęp, decyzja D4).
+    """
+    return _next_dates({donation_type.pk: donation_date}, sex, today)
+
+
+def _next_dates(last_dates: dict[int, date], sex: str, today: date | None) -> list[NextDate]:
+    today = today or timezone.localdate()
+    intervals_before: dict[int, dict[int, DonationInterval]] = defaultdict(dict)
+    for interval in DonationInterval.objects.select_related("previous_type"):
+        intervals_before[interval.next_type_id][interval.previous_type_id] = interval
+
+    return [
+        NextDate(
+            donation_type=dtype,
+            limit=_binding(last_dates, intervals_before[dtype.pk], sex),
+            today=today,
+        )
+        for dtype in DonationType.objects.filter(is_active=True)
+    ]
