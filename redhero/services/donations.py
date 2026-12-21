@@ -13,6 +13,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
 from redhero.data.models import Donation, DonationInterval, DonationType, Facility
+from redhero.services import limits
 
 
 def active_donation_types(include_pk=None):
@@ -175,15 +176,32 @@ def _binding(
 
 @dataclass(frozen=True)
 class NextDate:
-    """Najbliższy dozwolony termin donacji jednego rodzaju."""
+    """Najbliższy dozwolony termin donacji jednego rodzaju.
+
+    Termin wyznacza późniejsza z dwóch dat: koniec minimalnego odstępu
+    i dzień, od którego następna donacja mieści się w limicie rocznym (#62).
+    """
 
     donation_type: DonationType
-    limit: IntervalLimit | None  # donacja, która wyznacza termin; None: nic nie blokuje
+    limit: IntervalLimit | None  # donacja, która wyznacza odstęp; None: nic nie blokuje
     today: date
+    yearly: limits.LimitUsage | None = None  # None: rodzaj bez limitu rocznego
+
+    @property
+    def interval_date(self) -> date:
+        return self.limit.earliest_date if self.limit else self.today
+
+    @property
+    def blocked_by_yearly_limit(self) -> bool:
+        return bool(self.yearly and self.yearly.is_exhausted) and (
+            self.yearly.free_from > self.interval_date
+        )
 
     @property
     def earliest_date(self) -> date:
-        return self.limit.earliest_date if self.limit else self.today
+        if self.blocked_by_yearly_limit:
+            return self.yearly.free_from
+        return self.interval_date
 
     @property
     def available(self) -> bool:
@@ -195,8 +213,9 @@ class NextDate:
 
 
 def next_dates(user, today: date | None = None) -> list[NextDate]:
-    """Najbliższe terminy wszystkich rodzajów donacji na podstawie dziennika dawcy."""
-    return _next_dates(_last_dates(user), user.sex, today)
+    """Najbliższe terminy wszystkich rodzajów donacji na podstawie dziennika dawcy,
+    z uwzględnieniem odstępów i limitów rocznych."""
+    return _next_dates(_last_dates(user), user.sex, today, limits.user_donations(user))
 
 
 def what_if_dates(
@@ -209,7 +228,14 @@ def what_if_dates(
     return _next_dates({donation_type.pk: donation_date}, sex, today)
 
 
-def _next_dates(last_dates: dict[int, date], sex: str, today: date | None) -> list[NextDate]:
+def _next_dates(
+    last_dates: dict[int, date],
+    sex: str,
+    today: date | None,
+    history: list[tuple[str, date]] | None = None,
+) -> list[NextDate]:
+    """`history` to pełna lista donacji do limitów rocznych; w trybie „co jeśli” jej nie ma,
+    bo jedna donacja nie przekroczy żadnego limitu."""
     today = today or timezone.localdate()
     intervals_before: dict[int, dict[int, DonationInterval]] = defaultdict(dict)
     for interval in DonationInterval.objects.select_related("previous_type"):
@@ -220,6 +246,7 @@ def _next_dates(last_dates: dict[int, date], sex: str, today: date | None) -> li
             donation_type=dtype,
             limit=_binding(last_dates, intervals_before[dtype.pk], sex),
             today=today,
+            yearly=limits.usage(history, dtype, today, sex) if history is not None else None,
         )
         for dtype in DonationType.objects.filter(is_active=True)
     ]
