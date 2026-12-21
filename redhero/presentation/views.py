@@ -10,6 +10,7 @@ from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from redhero.services import dashboard as dashboard_service
 from redhero.services import donations, equivalent, roles, stats
 
 from .forms import (
@@ -76,8 +77,10 @@ def logout_view(request):
 
 @login_required
 def dashboard(request):
-    """Panel dawcy. Liczniki, odznaki i termin kolejnej donacji dojdą w #40."""
-    return render(request, "dashboard.html")
+    """Panel dawcy (#40): suma oddanej krwi, postęp do odznaki, terminy i ostatnie donacje."""
+    return render(
+        request, "dashboard.html", {"summary": dashboard_service.donor_summary(request.user)}
+    )
 
 
 @login_required

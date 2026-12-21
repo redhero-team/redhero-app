@@ -3,9 +3,112 @@
 {% block title %}Panel dawcy – RedHero{% endblock %}
 
 {% block content %}
-  <h1 class="h3">Cześć, {{ user.first_name|default:user.email }}!</h1>
-  <p class="text-body-secondary">To Twój panel dawcy. Wkrótce zobaczysz tu sumę oddanej krwi,
-    postęp do odznaki i termin kolejnej donacji.</p>
-  <a class="btn btn-danger" href="{% url 'donation_create' %}">Zarejestruj donację</a>
-  <a class="btn btn-outline-danger" href="{% url 'donation_list' %}">Dziennik donacji</a>
+  <h1 class="h3 mb-4">Cześć, {{ user.first_name|default:user.email }}!</h1>
+
+  <div class="row g-3 mb-4">
+    {# --- suma oddanej krwi i postęp do odznaki --- #}
+    <div class="col-lg-7">
+      <div class="card h-100">
+        <div class="card-body">
+          <h2 class="h6 text-body-secondary">Oddana krew (ekwiwalent krwi pełnej)</h2>
+          <p class="display-6 fw-bold text-danger mb-1" data-testid="total">{{ summary.total_ml }} ml</p>
+          <p class="text-body-secondary small">
+            Liczba donacji: {{ summary.donation_count }} · składniki przeliczone według przepisów
+          </p>
+
+          {% with progress=summary.progress %}
+            {% if progress.next_badge %}
+              <p class="mb-1">
+                Do progu <strong>{{ progress.next_badge.name }}</strong>
+                ({{ progress.next_badge.threshold_ml }} ml) brakuje <strong>{{ progress.missing_ml }} ml</strong>.
+              </p>
+              <div class="progress" role="progressbar" aria-label="Postęp do kolejnej odznaki"
+                   aria-valuenow="{{ progress.percent }}" aria-valuemin="0" aria-valuemax="100">
+                <div class="progress-bar bg-danger" style="width: {{ progress.percent }}%">{{ progress.percent }}%</div>
+              </div>
+            {% else %}
+              <p class="mb-0">Osiągnięto wszystkie progi odznak. Dziękujemy!</p>
+            {% endif %}
+
+            {% if progress.reached %}
+              <ul class="list-unstyled small mt-3 mb-0">
+                {% for badge in progress.reached %}
+                  <li>✔ osiągnięto próg: {{ badge.name }} ({{ badge.threshold_ml }} ml)</li>
+                {% endfor %}
+              </ul>
+              <p class="small text-body-secondary mt-1 mb-0">Odznakę nadaje PCK na podstawie danych z RCKiK.</p>
+            {% endif %}
+          {% endwith %}
+        </div>
+      </div>
+    </div>
+
+    {# --- najbliższe terminy --- #}
+    <div class="col-lg-5">
+      <div class="card h-100">
+        <div class="card-body">
+          <h2 class="h6 text-body-secondary">Najbliższa donacja</h2>
+          {% if summary.whole_blood %}
+            <p class="mb-2">
+              Krew pełna:
+              {% if summary.whole_blood.available %}
+                <span class="badge text-bg-success">możesz oddać już dziś</span>
+              {% else %}
+                <strong>{{ summary.whole_blood.earliest_date|date:"d.m.Y" }}</strong>
+                <span class="text-body-secondary small">(za {{ summary.whole_blood.days_left }} dni)</span>
+              {% endif %}
+            </p>
+          {% endif %}
+          {# inny rodzaj pokazujemy tylko, gdy krew pełna jest jeszcze zablokowana #}
+          {% if summary.soonest and not summary.whole_blood.available and summary.soonest.donation_type != summary.whole_blood.donation_type %}
+            <p class="mb-2 small">
+              Najwcześniej możesz oddać: {{ summary.soonest.donation_type.name }},
+              {% if summary.soonest.available %}już dziś{% else %}{{ summary.soonest.earliest_date|date:"d.m.Y" }}{% endif %}
+            </p>
+          {% endif %}
+          <a href="{% url 'dates_calculator' %}">Terminy wszystkich rodzajów →</a>
+          <p class="small text-body-secondary mt-2 mb-0">O dopuszczeniu do donacji decyduje lekarz w RCKiK.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  {# --- ostatnie donacje --- #}
+  <div class="card mb-4">
+    <div class="card-body">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h2 class="h6 text-body-secondary mb-0">Ostatnie donacje</h2>
+        {% if summary.recent %}<a class="small" href="{% url 'donation_list' %}">Cały dziennik →</a>{% endif %}
+      </div>
+      {% if summary.recent %}
+        <ul class="list-group list-group-flush">
+          {% for donation in summary.recent %}
+            <li class="list-group-item px-0 d-flex justify-content-between">
+              <span>{{ donation.donation_date|date:"d.m.Y" }} · {{ donation.donation_type.name }}</span>
+              <span class="text-body-secondary">{{ donation.place }}</span>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="mb-2">Nie masz jeszcze żadnych donacji. Dodaj pierwszą, a policzymy Twój postęp do odznaki.</p>
+        <a class="btn btn-danger" href="{% url 'donation_create' %}">Dodaj pierwszą donację</a>
+      {% endif %}
+    </div>
+  </div>
+
+  {# --- skróty do paneli --- #}
+  <div class="row g-3">
+    <div class="col-sm-6 col-lg-3">
+      <a class="card card-body h-100 text-decoration-none" href="{% url 'donation_create' %}"><strong>Zarejestruj donację</strong><span class="small text-body-secondary">Dodaj donację do dziennika</span></a>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+      <a class="card card-body h-100 text-decoration-none" href="{% url 'donation_list' %}"><strong>Dziennik donacji</strong><span class="small text-body-secondary">Historia, edycja i usuwanie</span></a>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+      <a class="card card-body h-100 text-decoration-none" href="{% url 'dates_calculator' %}"><strong>Kalkulator terminów</strong><span class="small text-body-secondary">Kiedy możesz oddać krew</span></a>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+      <a class="card card-body h-100 text-decoration-none" href="{% url 'equivalent_calculator' %}"><strong>Przelicznik</strong><span class="small text-body-secondary">Składniki na krew pełną</span></a>
+    </div>
+  </div>
 {% endblock %}
