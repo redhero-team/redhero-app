@@ -11,7 +11,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from redhero.services import dashboard as dashboard_service
-from redhero.services import donations, equivalent, faq, roles, stats
+from redhero.services import donations, equivalent, faq, limits, roles, stats
 
 from .forms import (
     DonationForm,
@@ -108,13 +108,11 @@ def donation_create(request):
     form = DonationForm(request.POST or None, initial={"donation_date": timezone.localdate()})
     if request.method == "POST" and form.is_valid():
         donation = form.save(commit=False)
-        # ostrzeżenie liczymy przed zapisem, żeby nie porównywać donacji z nią samą
-        warning = donations.interval_warning(
-            request.user, donation.donation_type, donation.donation_date
-        )
+        # ostrzeżenia liczymy przed zapisem, żeby nie porównywać donacji z nią samą
+        warnings = _donation_warnings(request.user, donation)
         donations.create_donation(request.user, donation)
         messages.success(request, f"Zapisano donację: {donation}.")
-        if warning:
+        for warning in warnings:
             messages.warning(request, warning)
         return redirect("donation_list")
 
@@ -128,12 +126,10 @@ def donation_update(request, pk):
     form = DonationForm(request.POST or None, instance=donation)
     if request.method == "POST" and form.is_valid():
         donation = form.save(commit=False)
-        warning = donations.interval_warning(
-            request.user, donation.donation_type, donation.donation_date, exclude_pk=donation.pk
-        )
+        warnings = _donation_warnings(request.user, donation, exclude_pk=donation.pk)
         donations.update_donation(request.user, donation)
         messages.success(request, f"Zapisano zmiany: {donation}.")
-        if warning:
+        for warning in warnings:
             messages.warning(request, warning)
         return redirect("donation_list")
 
@@ -149,6 +145,16 @@ def donation_delete(request, pk):
         messages.success(request, f"Usunięto donację: {donation}.")
         return redirect("donation_list")
     return render(request, "donations/confirm_delete.html", {"donation": donation})
+
+
+def _donation_warnings(user, donation, exclude_pk=None) -> list[str]:
+    """Ostrzeżenia o zbyt krótkim odstępie i przekroczonym limicie rocznym (nie blokują)."""
+    args = (user, donation.donation_type, donation.donation_date)
+    found = [
+        donations.interval_warning(*args, exclude_pk=exclude_pk),
+        limits.limit_warning(*args, exclude_pk=exclude_pk),
+    ]
+    return [w for w in found if w]
 
 
 def _render_donation_form(request, form, *, title):

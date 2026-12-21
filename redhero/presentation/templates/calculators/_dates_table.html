@@ -21,10 +21,15 @@
             {% endif %}
           </td>
           <td class="small">
-            {% if item.limit %}
+            {% if item.blocked_by_yearly_limit %}
+              <span class="text-danger">limit roczny wykorzystany ({{ item.yearly.used }} z {{ item.yearly.allowed }} w 12 mies.)</span>
+            {% elif item.limit %}
               {{ item.limit.interval_label }} po: {{ item.limit.previous_type.name }} ({{ item.limit.previous_date|date:"d.m.Y" }})
             {% else %}
               <span class="text-body-secondary">brak wcześniejszych donacji</span>
+            {% endif %}
+            {% if item.yearly and not item.blocked_by_yearly_limit %}
+              <div class="text-body-secondary">w 12 mies.: {{ item.yearly.used }} z {{ item.yearly.allowed }} ({{ item.yearly.limit.name }})</div>
             {% endif %}
           </td>
         </tr>
