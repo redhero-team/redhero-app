@@ -123,6 +123,7 @@ class DonationForm(BootstrapFormMixin, forms.ModelForm):
             "donation_type",
             "donation_date",
             "volume_ml",
+            "therapeutic_doses",
             "facility",
             "location_text",
             "notes",
@@ -130,6 +131,7 @@ class DonationForm(BootstrapFormMixin, forms.ModelForm):
         widgets = {
             "donation_date": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
             "volume_ml": forms.NumberInput(attrs={"min": 1, "step": 1}),
+            "therapeutic_doses": forms.NumberInput(attrs={"min": "0.1", "max": "4", "step": "0.1"}),
             "notes": forms.Textarea(attrs={"rows": 3}),
         }
 

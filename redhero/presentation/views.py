@@ -10,7 +10,7 @@ from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from redhero.services import donations, roles, stats
+from redhero.services import donations, equivalent, roles, stats
 
 from .forms import DonationForm, DonorRegistrationForm, LoginForm
 
@@ -76,11 +76,20 @@ def dashboard(request):
 
 @login_required
 def donation_list(request):
-    """Dziennik donacji zalogowanego dawcy, od najnowszej, po 20 na stronę."""
-    page = Paginator(donations.donations_for(request.user), DONATIONS_PER_PAGE).get_page(
-        request.GET.get("strona")
+    """Dziennik donacji zalogowanego dawcy, od najnowszej, po 20 na stronę.
+
+    Przy każdej donacji pokazujemy jej ekwiwalent krwi pełnej, a nad tabelą sumę
+    ze wszystkich donacji (nie tylko z bieżącej strony).
+    """
+    all_donations = donations.donations_for(request.user)
+    page = Paginator(all_donations, DONATIONS_PER_PAGE).get_page(request.GET.get("strona"))
+    for donation in page:
+        donation.equivalent_ml = equivalent.whole_blood_equivalent(donation)
+    return render(
+        request,
+        "donations/list.html",
+        {"page": page, "total_equivalent_ml": equivalent.total_equivalent(all_donations)},
     )
-    return render(request, "donations/list.html", {"page": page})
 
 
 @login_required
@@ -141,9 +150,18 @@ def _render_donation_form(request, form, *, title):
 
 
 def _default_volumes():
-    """Typowa objętość każdego rodzaju: skrypt w formularzu podpowiada ją po wyborze rodzaju."""
+    """Dane rodzajów dla skryptu w formularzu: typowa objętość, zakres
+    i czy pokazać pole dawek. Przy płytkach z osoczem objętość to samo osocze."""
     return {
-        str(t.pk): {"default": t.default_volume_ml, "min": t.min_volume_ml, "max": t.max_volume_ml}
+        str(t.pk): {
+            "default": t.default_volume_ml,
+            "min": t.min_volume_ml,
+            "max": t.max_volume_ml,
+            "doses": t.uses_doses,
+            "volume_label": (
+                "Objętość osocza (ml)" if t.code == "platelets_plasma" else "Objętość (ml)"
+            ),
+        }
         for t in donations.active_donation_types()
     }
 
