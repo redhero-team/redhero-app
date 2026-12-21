@@ -57,7 +57,14 @@ class FacilityAdmin(admin.ModelAdmin):
 
 @admin.register(Donation)
 class DonationAdmin(admin.ModelAdmin):
-    list_display = ["donation_date", "user", "donation_type", "volume_ml", "place"]
+    list_display = [
+        "donation_date",
+        "user",
+        "donation_type",
+        "volume_ml",
+        "therapeutic_doses",
+        "place",
+    ]
     list_filter = ["donation_type", "facility"]
     search_fields = ["user__email", "user__last_name", "location_text", "notes"]
     date_hierarchy = "donation_date"

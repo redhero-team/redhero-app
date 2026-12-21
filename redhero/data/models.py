@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.core.exceptions import ValidationError
@@ -86,6 +88,10 @@ class DonationType(models.Model):
     max_volume_ml = models.PositiveIntegerField("maksymalna objętość (ml)")
     is_active = models.BooleanField("aktywny", default=True)
 
+    # Płytki i granulocyty przelicza się na krew pełną według liczby dawek
+    # terapeutycznych, nie objętości (Dz.U. 2024 poz. 1738, docs/domain-rules.md, sekcja 2).
+    DOSE_CODES = frozenset({"platelets", "platelets_plasma", "white_cells"})
+
     class Meta:
         verbose_name = "rodzaj donacji"
         verbose_name_plural = "rodzaje donacji"
@@ -101,6 +107,11 @@ class DonationType(models.Model):
 
     def __str__(self):
         return self.name
+
+    @property
+    def uses_doses(self) -> bool:
+        """Czy przy tym rodzaju dawca podaje liczbę dawek terapeutycznych."""
+        return self.code in self.DOSE_CODES
 
 
 class DonationInterval(models.Model):
@@ -152,6 +163,11 @@ class DonationInterval(models.Model):
         return max(self.min_days_female, self.min_days_male)
 
 
+# Zakres dawek do wyłapywania literówek (jak zakresy objętości, decyzja D8).
+MIN_DOSES = Decimal("0.1")
+MAX_DOSES = Decimal("4")
+
+
 class Facility(models.Model):
     """Placówka, w której oddaje się krew (słownik zarządzany przez admina)."""
 
@@ -190,6 +206,14 @@ class Donation(TimeStampedModel):
     )
     donation_date = models.DateField("data donacji")
     volume_ml = models.PositiveIntegerField("objętość (ml)")
+    therapeutic_doses = models.DecimalField(
+        "liczba dawek terapeutycznych",
+        max_digits=3,
+        decimal_places=1,
+        null=True,
+        blank=True,
+        help_text="Tylko płytki i granulocyty: liczba dawek z zaświadczenia, np. 1 albo 1,5.",
+    )
     facility = models.ForeignKey(
         Facility,
         verbose_name="placówka",
@@ -224,6 +248,11 @@ class Donation(TimeStampedModel):
                 name="donation_volume_positive",
                 violation_error_message="Objętość musi być większa od zera.",
             ),
+            models.CheckConstraint(
+                condition=Q(therapeutic_doses__isnull=True) | Q(therapeutic_doses__gt=0),
+                name="donation_doses_positive",
+                violation_error_message="Liczba dawek musi być większa od zera.",
+            ),
         ]
 
     def __str__(self):
@@ -252,6 +281,16 @@ class Donation(TimeStampedModel):
                     f"od {dtype.min_volume_ml} do {dtype.max_volume_ml} ml."
                 )
 
+        if self.donation_type_id:
+            if not self.donation_type.uses_doses:
+                # pole jest ukryte dla innych rodzajów; czyścimy wartość, która mogła
+                # zostać po zmianie rodzaju w formularzu
+                self.therapeutic_doses = None
+            elif self.therapeutic_doses is None:
+                errors["therapeutic_doses"] = "Podaj liczbę dawek terapeutycznych."
+            elif not MIN_DOSES <= self.therapeutic_doses <= MAX_DOSES:
+                errors["therapeutic_doses"] = "Liczba dawek musi wynosić od 0,1 do 4."
+
         if not self.facility_id and not self.location_text.strip():
             errors["facility"] = "Wybierz placówkę albo wpisz miejsce donacji."
 
@@ -262,5 +301,5 @@ class Donation(TimeStampedModel):
         # Reguły „placówka albo miejsce” i „objętość > 0” sprawdza już clean()
         # i przypina błąd do konkretnego pola. Bez tego formularz pokazałby
         # ten sam błąd drugi raz, ogólnie nad formularzem. Baza dalej ich pilnuje.
-        exclude = {*(exclude or ()), "location_text", "volume_ml"}
+        exclude = {*(exclude or ()), "location_text", "volume_ml", "therapeutic_doses"}
         super().validate_constraints(exclude=exclude)

@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+
+{% block title %}Kalkulator przelicznika – RedHero{% endblock %}
+
+{% block content %}
+  <div class="row justify-content-center">
+    <div class="col-md-8 col-lg-6">
+      <h1 class="h3 mb-1">Kalkulator krwiodawcy</h1>
+      <p class="text-body-secondary">Ile krwi pełnej odpowiada Twojej donacji? Od tej wartości zależą progi odznak Zasłużonego Honorowego Dawcy Krwi.</p>
+
+      {% if result %}
+        <div class="alert alert-success" role="status">
+          <div class="small">{{ form.cleaned_data.donation_type.name }}, {{ form.cleaned_data.donation_date|date:"d.m.Y" }}</div>
+          <div class="fs-4">= <strong>{{ result.equivalent_ml }} ml</strong> krwi pełnej</div>
+          {% if result.equivalent_ml == 0 %}
+            <div class="small">Ta ilość jest poniżej dolnej granicy z przepisów, więc nie liczy się do odznaki.</div>
+          {% endif %}
+          <div class="small text-body-secondary mt-1">
+            {% if result.old_rules %}
+              Donacja sprzed 27.08.2024: liczona według art. 8 ustawy o publicznej służbie krwi w starym brzmieniu.
+            {% else %}
+              Według rozporządzenia MZ z 22.11.2024 (Dz.U. 2024 poz. 1738).
+            {% endif %}
+          </div>
+        </div>
+      {% endif %}
+
+      <form method="get" novalidate>
+        <div class="row">
+          <div class="col-sm-6">{% include "partials/field.html" with field=form.donation_type %}</div>
+          <div class="col-sm-6">{% include "partials/field.html" with field=form.donation_date %}</div>
+        </div>
+        <div class="row">
+          <div class="col-sm-6" id="volume-field">{% include "partials/field.html" with field=form.volume_ml %}</div>
+          <div class="col-sm-6" id="doses-field">{% include "partials/field.html" with field=form.therapeutic_doses %}</div>
+        </div>
+        <button type="submit" class="btn btn-danger w-100">Przelicz</button>
+      </form>
+
+      <p class="small text-body-secondary mt-3">
+        Aplikacja tylko informuje. Ilość zaliczoną do odznaki ustala RCKiK na podstawie swojej dokumentacji.
+      </p>
+    </div>
+  </div>
+
+  {{ type_hints|json_script:"type-hints" }}
+  <script>
+    // Pokazuje tylko pola potrzebne dla wybranego rodzaju (objętość albo dawki).
+    // Walidacja i tak odbywa się na serwerze, to tylko wygoda.
+    (function () {
+      const hints = JSON.parse(document.getElementById("type-hints").textContent);
+      const type = document.getElementById("{{ form.donation_type.id_for_label }}");
+      const volumeField = document.getElementById("volume-field");
+      const dosesField = document.getElementById("doses-field");
+      const volumeLabel = volumeField.querySelector("label");
+
+      function update() {
+        const h = hints[type.value];
+        volumeField.hidden = Boolean(h) && !h.volume;
+        dosesField.hidden = Boolean(h) && !h.doses;
+        if (h) volumeLabel.textContent = h.volume_label;
+      }
+      type.addEventListener("change", update);
+      update();
+    })();
+  </script>
+{% endblock %}

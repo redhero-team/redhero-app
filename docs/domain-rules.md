@@ -127,7 +127,8 @@ Leukafereza: lekarz może ustalić odstępy indywidualnie (cz. II.B.8).
 | D3 | Najbliższy termin to **maksimum po ostatniej donacji każdego rodzaju**, nie tylko po ostatniej donacji. | `binding_interval` |
 | D4 | Płeć nieznana (np. konto admina): przyjmujemy **dłuższy** odstęp. | `DonationInterval.min_days_for` |
 | D5 | Aplikacja tylko **ostrzega**, nie blokuje zapisu donacji. | `interval_warning` |
-| D6 | Płytki i granulocyty: formularz pyta o **liczbę dawek terapeutycznych**, a przelicznik działa według tabeli z sekcji 2. | #41 |
-| D7 | Przelicznik **zależny od daty**: donacje sprzed 27.08.2024 liczymy według starego art. 8 ustawy (sekcja 2a). | #41 |
+| D6 | Płytki, płytki + osocze i granulocyty: formularz pyta o **liczbę dawek terapeutycznych**, a przelicznik działa według tabeli z sekcji 2. Przy płytkach z osoczem pole „objętość” oznacza **samo osocze**. Donacjom zapisanym przed #41 migracja wpisuje 1 dawkę. | `Donation.therapeutic_doses`, migracja `0008`, `services/equivalent.py` |
+| D7 | Przelicznik **zależny od daty**: donacje sprzed 27.08.2024 liczymy według starego art. 8 ustawy (sekcja 2a). Płytki z osoczem sprzed tej daty: 500 ml za płytki + 1/3 objętości osocza. | `services/equivalent.py` |
 | D8 | Zakresy objętości w formularzu służą do wyłapywania literówek. Normą prawną są tylko krew pełna 405–495 ml, KKCz ≤ 400 ml i osocze ≤ 880 ml. | migracja `0007` |
 | D9 | Limity roczne (sekcja 4) na razie **nie są walidowane**. Kandydat na „Should have” w kalkulatorze. | — |
+| D10 | Płytki + osocze w kombinacji, której tabela nie opisuje (np. osocze 400 ml i 0,8 dawki): każdy składnik liczymy **osobno i sumujemy**, jak przy niedokończonej donacji łączonej. | `equivalent._platelets_plasma` |

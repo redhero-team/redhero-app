@@ -9,7 +9,11 @@
   </div>
 
   {% if page.paginator.count %}
-    <p class="text-body-secondary">Liczba donacji: {{ page.paginator.count }}</p>
+    <p class="text-body-secondary">
+      Liczba donacji: {{ page.paginator.count }} ·
+      Łącznie <strong>{{ total_equivalent_ml }} ml</strong> krwi pełnej
+      <span class="small">(składniki przeliczone według przepisów)</span>
+    </p>
     <div class="table-responsive">
       <table class="table table-hover align-middle">
         <thead>
@@ -17,6 +21,7 @@
             <th scope="col">Data</th>
             <th scope="col">Rodzaj</th>
             <th scope="col" class="text-end">Objętość</th>
+            <th scope="col" class="text-end">Ekwiwalent krwi pełnej</th>
             <th scope="col">Miejsce</th>
             <th scope="col"><span class="visually-hidden">Akcje</span></th>
           </tr>
@@ -26,7 +31,11 @@
             <tr>
               <td class="text-nowrap">{{ donation.donation_date|date:"d.m.Y" }}</td>
               <td>{{ donation.donation_type.name }}</td>
-              <td class="text-end text-nowrap">{{ donation.volume_ml }} ml</td>
+              <td class="text-end text-nowrap">
+                {{ donation.volume_ml }} ml
+                {% if donation.therapeutic_doses %}<div class="small text-body-secondary">{{ donation.therapeutic_doses }} dawki</div>{% endif %}
+              </td>
+              <td class="text-end text-nowrap">{{ donation.equivalent_ml }} ml</td>
               <td>
                 {{ donation.place }}
                 {% if donation.notes %}<div class="small text-body-secondary">{{ donation.notes|truncatechars:80 }}</div>{% endif %}

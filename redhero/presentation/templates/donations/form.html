@@ -17,7 +17,10 @@
           <div class="col-sm-6">{% include "partials/field.html" with field=form.donation_type %}</div>
           <div class="col-sm-6">{% include "partials/field.html" with field=form.donation_date %}</div>
         </div>
-        {% include "partials/field.html" with field=form.volume_ml %}
+        <div class="row">
+          <div class="col-sm-6">{% include "partials/field.html" with field=form.volume_ml %}</div>
+          <div class="col-sm-6" id="doses-field">{% include "partials/field.html" with field=form.therapeutic_doses %}</div>
+        </div>
         {% include "partials/field.html" with field=form.facility %}
         {% include "partials/field.html" with field=form.location_text %}
         {% include "partials/field.html" with field=form.notes %}
@@ -29,16 +32,29 @@
     </div>
   </div>
 
-  {{ default_volumes|json_script:"default-volumes" }}
+  {{ type_hints|json_script:"type-hints" }}
   <script>
-    // Po wyborze rodzaju podpowiada typową objętość i ustawia zakres pola.
+    // Po wyborze rodzaju podpowiada typową objętość, ustawia zakres pola
+    // i pokazuje pole dawek tylko dla płytek i granulocytów.
     // Walidacja i tak odbywa się na serwerze, to tylko wygoda.
     (function () {
-      const volumes = JSON.parse(document.getElementById("default-volumes").textContent);
+      const volumes = JSON.parse(document.getElementById("type-hints").textContent);
       const type = document.getElementById("{{ form.donation_type.id_for_label }}");
       const volume = document.getElementById("{{ form.volume_ml.id_for_label }}");
+      const volumeLabel = document.querySelector('label[for="' + volume.id + '"]');
+      const dosesField = document.getElementById("doses-field");
       let suggested = null;  // ostatnio podpowiedziana wartość
+
+      function toggleDoses() {
+        const v = volumes[type.value];
+        // bez wybranego rodzaju zostawiamy pole widoczne (np. po błędzie walidacji)
+        dosesField.hidden = Boolean(v) && !v.doses;
+        if (v) volumeLabel.textContent = v.volume_label;
+      }
+      toggleDoses();
+
       type.addEventListener("change", function () {
+        toggleDoses();
         const v = volumes[type.value];
         if (!v) return;
         volume.min = v.min;

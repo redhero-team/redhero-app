@@ -13,4 +13,5 @@ urlpatterns = [
     path("donacje/nowa/", views.donation_create, name="donation_create"),
     path("donacje/<int:pk>/edycja/", views.donation_update, name="donation_update"),
     path("donacje/<int:pk>/usun/", views.donation_delete, name="donation_delete"),
+    path("kalkulator/przelicznik/", views.equivalent_calculator, name="equivalent_calculator"),
 ]
