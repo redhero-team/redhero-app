@@ -28,7 +28,7 @@ services:
       DJANGO_DEBUG: ${DJANGO_DEBUG:-True}
       POSTGRES_HOST: db
     ports:
-      - "8000:8000"
+      - "${DJANGO_PORT:-8000}:8000"
     volumes:
       # Kod z dysku montowany do kontenera: zmiany widać od razu, bez przebudowy
       - .:/app
