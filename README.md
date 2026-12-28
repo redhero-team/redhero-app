@@ -22,6 +22,7 @@ docker compose up --build     # baza + aplikacja, migracje uruchamiają się aut
 ```
 
 Aplikacja działa pod adresem http://localhost:8000.
+Jeśli port 8000 jest zajęty, ustaw inny w `.env` (np. `DJANGO_PORT=8001`) i ponownie uruchom `docker compose up`.
 
 Konto administratora (panel pod `/admin/`):
 
